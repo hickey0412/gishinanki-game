@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>ギシンアンキ Mobile Ver 5.2</title>
+    <style>
+        /* --- デザイン設定 --- */
+        :root { 
+            --bg-night: #1a2533; --p1: #3498db; --p2: #e67e22; 
+            --tower-dark: #2c3e50; --tower-top: #34495e;
+        }
+        body {
+            font-family: sans-serif; background-color: var(--bg-night);
+            color: #ecf0f1; display: flex; flex-direction: column; align-items: center; 
+            min-height: 100vh; margin: 0; touch-action: manipulation; overflow: hidden;
+        }
+        
+        #bg-image {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1; object-fit: cover; filter: brightness(0.8);
+        }
+
+        /* ロビー */
+        #lobby-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(26, 37, 51, 0.85); z-index: 200;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            backdrop-filter: blur(8px);
+        }
+        .lobby-box { 
+            background: rgba(255,255,255,0.1); padding: 25px; border-radius: 16px; 
+            width: 85%; max-width: 400px; text-align: center; 
+            border: 1px solid rgba(255,255,255,0.2); box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+        }
+        .btn-lobby {
+            display: block; width: 100%; padding: 16px; font-size: 1.1rem; border: none; border-radius: 10px; 
+            color: white; margin: 12px 0; cursor: pointer; font-weight: bold; transition: transform 0.1s;
+        }
+        .btn-lobby:active { transform: scale(0.98); }
+        .btn-create { background: linear-gradient(135deg, #27ae60, #2ecc71); box-shadow: 0 4px 15px rgba(39, 174, 96, 0.4); }
+        .btn-join { background: linear-gradient(135deg, #2980b9, #3498db); box-shadow: 0 4px 15px rgba(41, 128, 185, 0.4); }
+        input[type="text"] { 
+            padding: 15px; font-size: 1.2rem; width: 80%; border-radius: 10px; border: none; 
+            margin-bottom: 10px; text-align: center; background: rgba(255,255,255,0.9);
+        }
+
+        /* ゲーム盤面 */
+        .board-stage { 
+            width: 95%; height: 340px; margin: 20px auto; perspective: 1000px; display: none; 
+        }
+        .board-surface {
+            position: absolute; bottom: 0; width: 100%; height: 140px;
+            background: linear-gradient(to bottom, rgba(52, 73, 94, 0.9), rgba(44, 62, 80, 0.95));
+            transform: rotateX(60deg); transform-origin: bottom; 
+            border-radius: 8px; box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .board { 
+            position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); 
+            display: flex; gap: 14px; transform-style: preserve-3d; z-index: 10;
+        }
+        
+        .tower-container { position: relative; width: 50px; height: 170px; transform-style: preserve-3d; transition: transform 0.2s; }
+        .tower-container:active { transform: scale(0.95); }
+        
+        .tower-body {
+            position: absolute; bottom: 0; width: 100%; height: 100%; background: var(--tower-dark);
+            border-radius: 3px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            box-shadow: inset 5px 0 15px rgba(0,0,0,0.6), inset -5px 0 15px rgba(0,0,0,0.3), 5px 5px 15px rgba(0,0,0,0.4);
+            border: 1px solid #111;
+        }
+        .tower-body::before {
+            content: ''; position: absolute; top: -12px; left: 0; width: 100%; height: 12px; 
+            background: var(--tower-top); transform: skewX(45deg); transform-origin: bottom; 
+            border: 1px solid #111; border-bottom: none; filter: brightness(1.2);
+        }
+        .dot { width: 18px; height: 18px; background: #ecf0f1; border-radius: 50%; margin: 4px; box-shadow: inset 0 -2px 4px rgba(0,0,0,0.4); }
+        
+        /* 数字の表示設定 */
+        .tower-bottom-mark { 
+            position: absolute; bottom: 15px; font-size: 1.5rem; font-weight: bold; 
+            color: rgba(255,255,255,0.05); /* 普段は見えない */
+        }
+        .tower-bottom-mark.known { 
+            color: #f1c40f; text-shadow: 0 0 10px rgba(241, 196, 15, 0.8); /* 偵察済みは黄色 */
+        }
+        
+        .marker-3d { position: absolute; left: 50%; width: 36px; height: 26px; transform: translateX(-50%) translateZ(10px); filter: drop-shadow(0 4px 4px rgba(0,0,0,0.5)); }
+        .marker-3d::before { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 50%; background: #fff; }
+        .marker-3d::after { content: ''; position: absolute; bottom: 0; left: 0; width: 100%; height: 50%; }
+        .marker-3d.p1::after { background: var(--p1); } .marker-3d.p2::after { background: var(--p2); }
+        .marker-3d.pos-0 { top: -28px; z-index: 10; } .marker-3d.pos-1 { top: -54px; z-index: 20; }
+        
+        .scout-marker { position: absolute; bottom: -12px; width: 24px; height: 24px; background: #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; z-index: 30; transform: translateZ(30px); border: 2px solid; box-shadow: 0 3px 6px rgba(0,0,0,0.4); }
+        .scout-marker.p1 { border-color: var(--p1); color: var(--p1); left: -12px; } .scout-marker.p2 { border-color: var(--p2); color: var(--p2); right: -12px; }
+
+        /* ★決着時のスタイル修正 */
+        .tower-body.revealed { 
+            background: linear-gradient(135deg, #f1c40f, #f39c12); 
+            box-shadow: 0 0 20px rgba(241, 196, 15, 0.4); 
+        } 
+        .tower-body.revealed .dot { background: #333; } 
+        .tower-body.revealed::before { background: #f1c40f; filter: brightness(1.3); }
+        
+        /* ★決着時は数字を黒っぽくして見やすくする */
+        .tower-body.revealed .tower-bottom-mark {
+            color: #2c3e50 !important; /* 濃いグレー */
+            text-shadow: none !important;
+        }
+
+        /* コントロールパネル */
+        .controls { 
+            position: fixed; bottom: 15px; background: rgba(0,0,0,0.9); padding: 15px; 
+            border-radius: 16px; text-align: center; width: 92%; max-width: 420px; display: none; z-index: 100;
+            border: 1px solid #444; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            max-height: 40vh; display: flex; flex-direction: column; /* ログ表示のため縦並び */
+        }
+        
+        /* アクションログエリア */
+        #game-log-area {
+            margin-top: 10px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid #444;
+            border-radius: 6px;
+            height: 80px;
+            overflow-y: auto;
+            text-align: left;
+            padding: 5px 10px;
+            font-size: 0.8rem;
+            color: #ccc;
+            font-family: monospace;
+        }
+        .log-entry { margin-bottom: 2px; border-bottom: 1px dashed rgba(255,255,255,0.1); padding-bottom:2px;}
+        .log-p1 { color: #5dade2; }
+        .log-p2 { color: #eb984e; }
+
+        /* くるくるローダー */
+        .loader {
+            display: inline-block; width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.3);
+            border-radius: 50%; border-top-color: #fff; animation: spin 1s ease-in-out infinite;
+            margin-right: 8px; vertical-align: middle;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ルールモーダル */
+        .modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); z-index: 300; justify-content: center; align-items: center;
+        }
+        .modal-content {
+            background: #2c3e50; padding: 25px; border-radius: 15px; width: 85%; max-width: 400px;
+            color: white; border: 1px solid #34495e; box-shadow: 0 0 20px black; max-height: 80vh; overflow-y: auto;
+        }
+        .modal h3 { border-bottom: 2px solid #3498db; padding-bottom: 10px; margin-top: 0; }
+        .rule-section { margin-bottom: 15px; text-align: left; font-size: 0.9rem; line-height: 1.6; }
+        .rule-highlight { color: #f1c40f; font-weight: bold; }
+        .btn-close {
+            background: #e74c3c; color: white; border: none; padding: 10px 20px; 
+            border-radius: 5px; font-weight: bold; width: 100%; margin-top: 10px;
+        }
+    </style>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+</head>
+<body>
+    <img id="bg-image" src="gishinanki.jpg" alt="背景画像">
+
+    <h1 style="margin-top:10px; font-size:1.4rem; text-shadow: 0 3px 6px rgba(0,0,0,0.9); z-index: 201; position: relative; font-weight:800; letter-spacing:1px;">ギシンアンキの塔</h1>
+
+    <div id="lobby-screen">
+        <div class="lobby-box">
+            <h2 style="margin-top:0;">オンライン対戦</h2>
+            <button class="btn-lobby btn-create" onclick="createRoom()">新しい部屋を作る (P1)</button>
+            <div style="margin:20px 0; border-top:1px solid rgba(255,255,255,0.3);"></div>
+            <input type="text" id="room-id-input" placeholder="部屋IDを入力">
+            <button class="btn-lobby btn-join" onclick="joinRoom()">部屋に入る (P2)</button>
+            <div id="system-log" style="font-size:0.7rem; color:#f1c40f; margin-top:20px;">サーバー接続待機中...</div>
+        </div>
+    </div>
+
+    <div class="board-stage" id="board-stage">
+        <div class="board-surface"></div>
+        <div class="board" id="game-board"></div>
+    </div>
+    
+    <div class="controls" id="game-controls">
+        <div style="flex-shrink:0;">
+            <div id="status-display" style="font-weight:bold; font-size:1.3rem; margin-bottom:5px;"></div>
+            <div id="action-desc" style="font-size:0.95rem; color:#f1f1f1; background:rgba(255,255,255,0.1); padding:8px; border-radius:5px;"></div>
+        </div>
+        
+        <div id="game-log-area"></div>
+
+        <div style="display:flex; gap:10px; margin-top:10px; flex-shrink:0;">
+            <button onclick="toggleRule()" style="flex:1; padding:8px; border:1px solid #888; border-radius:4px; background:#444; color:white;">ルール</button>
+            <button onclick="location.reload()" style="flex:1; padding:8px; border:none; border-radius:4px; background:#e74c3c; color:white;">退出</button>
+        </div>
+    </div>
+
+    <div id="rule-modal" class="modal">
+        <div class="modal-content">
+            <h3>📜 ゲームの遊び方</h3>
+            <div class="rule-section">
+                <p>2人で戦う心理戦ボードゲームです。<br>塔の数字を読み合い、<span class="rule-highlight">合計2つの塔</span>を確保した方が勝ちます。</p>
+            </div>
+            <div class="rule-section">
+                <strong>① 偵察フェーズ (1〜2ターン)</strong><br>
+                塔を1つタップして、底面の数字をこっそり見ます。
+            </div>
+            <div class="rule-section">
+                <strong>② 確保フェーズ (3ターン以降)</strong><br>
+                塔をタップして自分のマーカーを置きます。<br>
+                ・1つの塔には最大2人まで置けます。<br>
+                ・1人が確保できるのは2つまでです。
+            </div>
+            <div class="rule-section">
+                <strong>🏆 勝利条件</strong><br>
+                2つの塔を確保した時点で終了！<br>
+                ・<span class="rule-highlight">2の塔を2つ</span>確保 → 即勝利！(スペシャル)<br>
+                ・それ以外 → 数字の合計が大きい方が勝利。
+            </div>
+            <button class="btn-close" onclick="toggleRule()">閉じる</button>
+        </div>
+    </div>
+
+    <script>
+    function sysLog(msg, isError) {
+        const el = document.getElementById('system-log');
+        if(el) { el.innerText = (isError ? "【エラー】" : "") + msg; }
+    }
+    window.onerror = function(msg, url, line) { sysLog(msg + " (" + line + ")", true); };
+
+    // APIキー設定
+    const firebaseConfig = {
+        apiKey: "AIzaSyCXppfHYj0LoqSUEuHnsXA_xEo5mlKrOO4",
+        authDomain: "towers-of-conspiracy.firebaseapp.com",
+        databaseURL: "https://towers-of-conspiracy-default-rtdb.firebaseio.com",
+        projectId: "towers-of-conspiracy",
+        storageBucket: "towers-of-conspiracy.firebasestorage.app",
+        messagingSenderId: "382330794774",
+        appId: "1:382330794774:web:98e2463c0dc7c9ac485637",
+        measurementId: "G-R2N9BLWZN5"
+    };
+
+    let db = null;
+    let myRoomId = null, myPlayerId = null, gameState = null;
+
+    window.onload = function() {
+        try {
+            firebase.initializeApp(firebaseConfig);
+            db = firebase.database();
+            sysLog("準備完了: ボタンを押してください");
+        } catch(e) { sysLog(e.message, true); }
+    };
+
+    function toggleRule() {
+        const el = document.getElementById('rule-modal');
+        el.style.display = (el.style.display === 'flex') ? 'none' : 'flex';
+    }
+
+    function createRoom() {
+        if(!db) return alert("準備中");
+        const roomId = Math.floor(1000 + Math.random() * 9000).toString();
+        enterGame(roomId, 1);
+    }
+
+    function joinRoom() {
+        if(!db) return alert("準備中");
+        const val = document.getElementById('room-id-input').value;
+        if (!val) return alert("部屋IDを入れてください");
+        enterGame(val, 2);
+    }
+
+    function enterGame(rid, pid) {
+        myRoomId = rid; myPlayerId = pid;
+        document.getElementById('lobby-screen').style.display='none';
+        document.getElementById('board-stage').style.display='block';
+        document.getElementById('game-controls').style.display='flex'; // flexに変更
+        
+        toggleRule();
+
+        const ref = db.ref('rooms/' + rid);
+        if(pid===1) initData(ref);
+        else ref.update({p2Joined:true});
+
+        ref.on('value', s => {
+            const d = s.val();
+            if(d) { gameState=d; render(); }
+            else if(pid===2) { alert("部屋が見つかりません"); location.reload(); }
+        });
+    }
+
+    const T_TMP = [
+        {t:4, f:2, b:2, type:'fixed'}, {t:3, f:2, b:1, type:'fixed'}, 
+        {t:2, f:1, b:1, type:'fixed'}, {t:2, f:0, b:0, type:'random'},
+        {t:1, f:1, b:0, type:'fixed'}, {t:0, f:0, b:0, type:'fixed'}
+    ];
+
+    function initData(ref) {
+        let rawTowers = JSON.parse(JSON.stringify(T_TMP));
+        rawTowers.forEach(t => {
+            if (t.type === 'random') {
+                if (Math.random() > 0.5) { t.f = 1; t.b = 1; } else { t.f = 2; t.b = 0; }
+            }
+        });
+        const towers = rawTowers.sort(()=>Math.random()-.5).map((t,i)=>{
+            const flip = Math.random() > 0.5;
+            return { id:i, front: flip ? t.b : t.f, back: flip ? t.f : t.b, total:t.t, stack:[], scoutedBy:[] };
+        });
+        ref.set({ 
+            turnCount:1, currentPlayer:1, towers:towers, p2Joined:false, winner:null,
+            logs: ["ゲームが始まりました"] // ログ初期化
+        });
+    }
+
+    function render() {
+        const st = document.getElementById('status-display');
+        const desc = document.getElementById('action-desc');
+        const p = gameState.currentPlayer;
+        
+        // ログ更新
+        updateLogs();
+
+        if(gameState.winner) {
+            st.innerText = "勝負あり！"; st.style.color="#f1c40f";
+            desc.innerHTML = `勝者: ${gameState.winner.player === 0 ? "引き分け" : "Player " + gameState.winner.player}`;
+            draw(true); return;
+        }
+        if(!gameState.p2Joined) {
+            st.innerText = "対戦相手の参加待ち...";
+            st.style.color = "#ccc";
+            desc.innerHTML = `<div class="loader"></div>部屋ID: ${myRoomId} を伝えてください`;
+            return;
+        }
+
+        const isMyTurn = (p === myPlayerId);
+        st.innerText = `Player ${p} のターン`;
+        st.style.color = p===1 ? '#3498db' : '#e67e22';
+
+        if (isMyTurn) {
+            if (gameState.turnCount <= 2) {
+                desc.innerHTML = `<b>🔍 偵察フェーズ</b><br>塔を1つタップして数字を確認してください`;
+            } else {
+                desc.innerHTML = `<b>♜ 確保フェーズ</b><br>塔をタップして自分のものにしてください`;
+            }
+        } else {
+            desc.innerHTML = `<div class="loader"></div>相手が考え中です...`;
+        }
+        
+        draw(false);
+    }
+
+    function updateLogs() {
+        const logArea = document.getElementById('game-log-area');
+        if (!gameState.logs) return;
+        
+        let html = "";
+        // ログを逆順（新しい順）または正順で表示
+        // ここでは時系列順に表示し、一番下までスクロールさせるスタイル
+        gameState.logs.forEach(log => {
+            let colorClass = "";
+            if(log.includes("Player 1")) colorClass = "log-p1";
+            if(log.includes("Player 2")) colorClass = "log-p2";
+            html += `<div class="log-entry ${colorClass}">${log}</div>`;
+        });
+        logArea.innerHTML = html;
+        logArea.scrollTop = logArea.scrollHeight; // 自動スクロール
+    }
+
+    function draw(reveal) {
+        const b = document.getElementById('game-board'); b.innerHTML = '';
+        gameState.towers.forEach((t, i) => {
+            const el = document.createElement('div'); el.className = 'tower-container';
+            const myTurn = gameState.currentPlayer === myPlayerId;
+            const isFull = t.stack && t.stack.length>=2;
+            
+            if(!reveal && myTurn && !isFull) {
+                el.onclick = () => action(i);
+            } else if(!reveal) { el.style.opacity = '1.0'; }
+
+            let mks = ''; if(t.stack) t.stack.forEach((o,k)=>mks+=`<div class="marker-3d p${o} pos-${k}"></div>`);
+            let scs = ''; if(t.scoutedBy){
+                if(t.scoutedBy.includes(1)) scs+=`<div class="scout-marker p1">🔍</div>`;
+                if(t.scoutedBy.includes(2)) scs+=`<div class="scout-marker p2">🔍</div>`;
+            }
+            const vVal = reveal ? t.front : (myPlayerId===1?t.front:t.back);
+            let dots=''; for(let k=0;k<vVal;k++) dots+='<div class="dot"></div>';
+            const isK = reveal || (t.scoutedBy && t.scoutedBy.includes(myPlayerId));
+            const cls = reveal?'revealed':(isK?'known':'');
+            const style = (reveal && t.total===2) ? 'border:2px solid #e74c3c;' : '';
+
+            el.innerHTML = `${mks}<div class="tower-body ${cls}" style="${style}"><div style="display:flex;flex-wrap:wrap;justify-content:center;width:40px;">${dots}</div><div class="tower-bottom-mark ${cls}">${isK?t.total:'?'}</div></div>${scs}`;
+            b.appendChild(el);
+        });
+    }
+
+    function action(idx) {
+        if(!gameState || gameState.winner || !gameState.p2Joined || gameState.currentPlayer !== myPlayerId) return;
+        const state = JSON.parse(JSON.stringify(gameState));
+        const t = state.towers[idx];
+        const phase = state.turnCount <= 2 ? 'scout' : 'place';
+        
+        // ログ配列がなければ作る
+        if(!state.logs) state.logs = [];
+
+        // 塔の場所を表す名前（左から1番目, 2番目...）
+        const towerName = `左から${idx+1}番目の塔`;
+
+        if(phase === 'scout') {
+            if(!t.scoutedBy) t.scoutedBy=[];
+            if(!t.scoutedBy.includes(myPlayerId)) t.scoutedBy.push(myPlayerId);
+            
+            // ログ追加
+            state.logs.push(`Player ${myPlayerId} が ${towerName} を偵察しました`);
+            
+            alert(`【偵察結果】\nこの塔の底面の数字は [ ${t.total} ] です！`);
+            endTurn(state);
+        } else {
+            if(!t.stack) t.stack=[];
+            if(t.stack.length>=2) return alert("この塔はもう満杯です");
+            const myOwn = state.towers.filter(tw=>tw.stack&&tw.stack.at(-1)===myPlayerId).length;
+            if(!(t.stack.length>0 && t.stack.at(-1)===myPlayerId) && myOwn>=2) return alert("確保できるのは2つまでです");
+            
+            t.stack.push(myPlayerId);
+            
+            // ログ追加
+            state.logs.push(`Player ${myPlayerId} が ${towerName} を確保しました`);
+            
+            endTurn(state);
+        }
+        db.ref('rooms/'+myRoomId).update(state);
+    }
+
+    function endTurn(s) {
+        const p1 = s.towers.filter(t=>t.stack&&t.stack.at(-1)===1).length;
+        const p2 = s.towers.filter(t=>t.stack&&t.stack.at(-1)===2).length;
+        if(p1>=2 && p2>=2) {
+            let s1=0, s2=0, c1=0, c2=0;
+            s.towers.forEach(t=>{
+                const o = t.stack?t.stack.at(-1):null;
+                if(o===1){ s1+=t.total; if(t.total===2)c1++; }
+                if(o===2){ s2+=t.total; if(t.total===2)c2++; }
+            });
+            let w=0;
+            if(c1===2 || c2===2) w=(c1===2?1:2);
+            else if(s1>s2) w=1; else if(s2>s1) w=2;
+            s.winner = {player:w};
+            
+            // ログ追加
+            if(!s.logs) s.logs = [];
+            s.logs.push("勝負が決まりました！");
+            
+        } else {
+            let n = s.currentPlayer===1?2:1;
+            if(s.towers.filter(t=>t.stack&&t.stack.at(-1)===n).length < 2) s.currentPlayer=n;
+            s.turnCount++;
+        }
+    }
+    </script>
+</body>
+</html>
